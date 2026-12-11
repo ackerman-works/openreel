@@ -72,13 +72,18 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; font-featu
 .punch { text-align: left; }
 
 /* ── Beat 3 ─────────────────────────────────────────── */
-.backdrop { position: absolute; left: 50%; top: 50%; width: 2140px; height: 1194px; margin: -597px 0 0 -1070px; background: url('assets/studio-backdrop.png') center / cover no-repeat; will-change: transform; }
-.b3shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(7,7,9,.65) 0%, rgba(7,7,9,.0) 45%), linear-gradient(0deg, rgba(7,7,9,.7) 0%, rgba(7,7,9,0) 40%); }
-.prism-wrap { position: absolute; perspective: 1600px; }
-.prism { position: absolute; inset: 0; background: url('assets/cinema-prism.png') center / contain no-repeat; will-change: transform; filter: drop-shadow(0 40px 60px rgba(0,0,0,.7)); }
-.prism-shadow { position: absolute; height: 70px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.85), transparent); }
+.plate-wrap { position: absolute; inset: 0; will-change: transform; }
+.plate { position: absolute; inset: 0; background: url('assets/camera-hero-16x9.png') center / cover no-repeat; }
+.v .plate { background-image: url('assets/camera-hero-9x16.png'); }
+.glint { position: absolute; inset: 0; mix-blend-mode: screen; opacity: .55; background: linear-gradient(105deg, transparent 0 44%, rgba(235,255,248,.34) 49.5%, rgba(255,255,255,.5) 50%, rgba(235,255,248,.34) 50.5%, transparent 56% 100%); background-size: 320% 100%; }
+.b3shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(7,7,9,.72) 0%, rgba(7,7,9,.0) 42%), linear-gradient(0deg, rgba(7,7,9,.78) 0%, rgba(7,7,9,0) 38%); }
+.v .b3shade { background: linear-gradient(0deg, rgba(7,7,9,.92) 0%, rgba(7,7,9,.55) 22%, rgba(7,7,9,0) 42%); }
+.b3vig { position: absolute; inset: 0; }
 .leaders { position: absolute; inset: 0; width: 100%; height: 100%; }
-.leaders path { fill: none; stroke: rgba(244,244,245,.75); stroke-width: 1.2; }
+.leaders path { fill: none; stroke: rgba(244,244,245,.8); stroke-width: 1.2; }
+.leaders .af path { stroke: var(--emerald); stroke-width: 2; }
+.leaders .af text { fill: var(--emerald); font-family: var(--mono); font-size: 13px; letter-spacing: .2em; }
+.v .leaders .af text { font-size: 18px; }
 .leaders .dot { fill: var(--emerald); }
 .leaders .ring { fill: none; stroke: var(--emerald); stroke-width: 1.2; }
 .chip { position: absolute; font-family: var(--mono); font-size: 15px; letter-spacing: .16em; color: var(--ti); padding: 9px 12px 8px; background: rgba(7,7,9,.76); border: 1px solid rgba(244,244,245,.16); white-space: nowrap; opacity: 0; }
@@ -206,10 +211,9 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; font-featu
   </section>
 
   <section class="beat" id="b3">
-    <div class="backdrop" id="backdrop"></div>
+    <div class="plate-wrap" id="plateWrap"><div class="plate"></div><div class="glint" id="glint"></div></div>
     <div class="b3shade"></div>
-    <div class="prism-shadow" id="pshadow"></div>
-    <div class="prism-wrap" id="pwrap"><div class="prism" id="prism"></div></div>
+    <div class="b3vig" id="b3vig"></div>
     <svg class="leaders" id="leaders"></svg>
     <div class="chip" id="chip0"><b>●</b> NANO BANANA 3 · 2K ALPHA</div>
     <div class="chip" id="chip1">DETERMINISTIC 60FPS CLOCK</div>
@@ -328,15 +332,14 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; font-featu
     { cls: 'green', H: ['NANO BANANA 3', 'NATIVE'], V: ['NANO', 'BANANA 3', 'NATIVE'], meta: ['2k keyframes · alpha png', 'openreel asset --prompt'] },
     { cls: 'dark', H: ['100% OPEN SOURCE', 'MIT<tally>.</tally>'], V: ['100%', 'OPEN', 'SOURCE', 'MIT<tally>.</tally>'], meta: ['fork it · ship it', 'ackerman.works'] },
   ];
-  // Prism leader callouts: anchors as fractions of the prism box; routes per orientation.
-  const ANCHORS = [[0.56, 0.183], [0.251, 0.511], [0.59, 0.761]];
+  // Hero-plate callouts, in frame coordinates of the un-moved plate. Each leader runs
+  // anchor → elbow, then underlines its pill for exactly the pill's measured width,
+  // so a line can never end in mid-air; elbows are clamped so pills stay inside the safe area.
   const LAYOUT3 = {
-    H: { wrap: [1000, 170, 720], shadow: [1100, 838, 520],
-      routes: [[[1490, 210], [1680, 210]], [[1100, 538], [1030, 462], [840, 462]], [[1540, 852], [1720, 852]]],
-      chips: [{ left: 1490, top: 164 }, { right: 1080, top: 416 }, { left: 1540, top: 868 }] },
-    V: { wrap: [110, 400, 860], shadow: [260, 1210, 560],
-      routes: [[[690, 300], [1000, 300]], [[190, 975], [190, 1290]], [[760, 1200], [760, 1370]]],
-      chips: [{ right: 80, top: 244 }, { left: 90, top: 1300 }, { right: 80, top: 1380 }] },
+    H: { origin: [1300, 520], box: [880, 240, 1745, 800], margin: 96,
+      callouts: [{ a: [1640, 470], e: [1700, 190], dir: 1 }, { a: [1438, 532], e: [1500, 860], dir: 1 }, { a: [1047, 524], e: [880, 380], dir: -1 }] },
+    V: { origin: [540, 760], box: [180, 420, 900, 1090], margin: 90,
+      callouts: [{ a: [690, 520], e: [600, 330], dir: 1 }, { a: [832, 804], e: [940, 1180], dir: -1 }, { a: [378, 792], e: [150, 1270], dir: 1 }] },
   };
   let L3;
 
@@ -379,20 +382,17 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; font-featu
     // beat 3 layout
     disp('b3', true);
     L3 = LAYOUT3[o];
-    const [wx, wy, ws] = L3.wrap;
-    Object.assign($('pwrap').style, { left: wx + 'px', top: wy + 'px', width: ws + 'px', height: ws + 'px' });
-    Object.assign($('pshadow').style, { left: L3.shadow[0] + 'px', top: L3.shadow[1] + 'px', width: L3.shadow[2] + 'px' });
-    const bd = $('backdrop').style;
-    if (V) { bd.width = '3765px'; bd.height = '2100px'; bd.marginLeft = '-1882px'; bd.marginTop = '-1050px'; }
     $('leaders').setAttribute('viewBox', `0 0 ${W} ${H}`);
-    $('leaders').innerHTML = ANCHORS.map(([fx, fy], k) => {
-      const a = [wx + fx * ws, wy + fy * ws];
-      const pts = [a, ...L3.routes[k]];
-      const d = 'M' + pts.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join(' L');
-      return `<g id="L${k}"><path d="${d}"/><circle class="dot" cx="${a[0]}" cy="${a[1]}" r="${V ? 5 : 4}"/><circle class="ring" cx="${a[0]}" cy="${a[1]}" r="11"/></g>`;
-    }).join('');
-    L3.chips.forEach((c, k) => { const s = $('chip' + k).style; for (const key of ['left', 'right', 'top']) s[key] = c[key] != null ? c[key] + 'px' : ''; });
-    document.querySelectorAll('#leaders path').forEach((p) => { const L = p.getTotalLength(); p.style.strokeDasharray = L; p.dataset.len = L; });
+    $('plateWrap').style.transformOrigin = `${L3.origin[0]}px ${L3.origin[1]}px`;
+    L3.callouts.forEach((c, k) => {
+      const w = $('chip' + k).offsetWidth, h = $('chip' + k).offsetHeight;
+      if (c.dir > 0 && c.e[0] + w > W - L3.margin) c.e = [W - L3.margin - w, c.e[1]];
+      if (c.dir < 0 && c.e[0] - w < L3.margin) c.e = [L3.margin + w, c.e[1]];
+      c.end = [c.e[0] + c.dir * w, c.e[1]];
+      Object.assign($('chip' + k).style, { left: Math.min(c.e[0], c.end[0]) + 'px', top: (c.e[1] - h) + 'px', right: '' });
+    });
+    $('leaders').innerHTML = L3.callouts.map((c, k) => `<g id="L${k}"><path/><circle class="dot" r="${V ? 5 : 4}"/><circle class="ring" r="11"/></g>`).join('')
+      + `<g class="af" id="af"><path/><text>FOCUS LOCK · 85MM · F/1.4</text></g>`;
     // beat 4: cursor target = the ship button
     disp('b4', true);
     const ship = $('ship'), prev = $('preview');
@@ -524,19 +524,35 @@ body { font-family: var(--sans); -webkit-font-smoothing: antialiased; font-featu
 
   function beat3(t) {
     const u = t - CUT.keyframes, D = CUT.code - CUT.keyframes;
-    const k = inOut(u / D);
-    $('backdrop').style.transform = `translate(${lerp(40, -50, k)}px, ${lerp(16, -10, k)}px) scale(${lerp(1.12, 1.0, outCubic(u / D))})`;
-    const rise = spring(u + 1 / 60, .55, 14);
-    const lev = Math.sin(u * Math.PI) * 9; // one float cycle per bar
-    $('prism').style.transform = `translateY(${(1 - rise) * 60 + lev}px) rotateY(${lerp(-16, 10, k)}deg) rotateX(${4 + Math.sin(u * 1.1) * 2}deg) rotateZ(${Math.sin(u * .9) * 1.2}deg)`;
-    $('pshadow').style.opacity = .9 * (1 - lev / 40);
-    MARK.callouts.forEach((at, i) => {
-      const p = outExpo(prog(t, at - 1 / 60, at + .14));
-      const g = $('L' + i), path = g.querySelector('path');
-      path.style.strokeDashoffset = path.dataset.len * (1 - p);
+    const x = clamp(u / D), k = 0.5 - 0.5 * Math.cos(Math.PI * x);       // silky sine-eased dolly
+    // optical dolly push-in 1.00 → 1.07 (×1.04 overscan for the tilt), 2° tilt, counter-drift parallax
+    const S = 1.04 * (1 + 0.07 * k), rot = lerp(-1.2, 0.8, k), tx = lerp(16, -16, k), ty = lerp(8, -6, k);
+    $('plateWrap').style.transform = `translate(${tx}px, ${ty}px) rotate(${rot}deg) scale(${S})`;
+    const [ox, oy] = L3.origin, cr = Math.cos(rot * Math.PI / 180), sr = Math.sin(rot * Math.PI / 180);
+    const map = ([px, py]) => { const dx = (px - ox) * S, dy = (py - oy) * S; return [ox + tx + dx * cr - dy * sr, oy + ty + dx * sr + dy * cr]; };
+    // specular sweep travels across the anodized body between the callout beats
+    $('glint').style.backgroundPosition = `${lerp(100, 0, inOut(prog(t, MARK.title3, CUT.code - B.BEAT)))}% 0`;
+    $('b3vig').style.background = `radial-gradient(85% 80% at ${lerp(58, 52, k)}% ${lerp(46, 50, k)}%, transparent 50%, rgba(0,0,0,.5) 100%)`;
+    // AF registration brackets snap onto the product on the cut, tighten by the next 16th
+    const [bx0, by0, bx1, by1] = L3.box, bs = lerp(1.14, 1, spring(u + 1 / 60, .6, 34));
+    const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2, hx = (bx1 - bx0) / 2 * bs, hy = (by1 - by0) / 2 * bs, L = V ? 46 : 40;
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => {
+      const p = map([cx + sx * hx, cy + sy * hy]), a = map([cx + sx * hx - sx * L, cy + sy * hy]), b = map([cx + sx * hx, cy + sy * hy - sy * L]);
+      return `M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${p[0].toFixed(1)} ${p[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+    }).join(' ');
+    const af = $('af'); af.querySelector('path').setAttribute('d', corners);
+    const tl = map([cx - hx, cy - hy]); af.querySelector('text').setAttribute('x', tl[0]); af.querySelector('text').setAttribute('y', tl[1] - 12);
+    af.style.opacity = u < 2 / 60 ? 1 : .85 + .15 * Math.cos(u * Math.PI * 4);
+    L3.callouts.forEach((c, i) => {
+      const at = MARK.callouts[i], g = $('L' + i), path = g.querySelector('path');
+      const a = map(c.a);
+      path.setAttribute('d', `M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${c.e[0]} ${c.e[1]} L${c.end[0]} ${c.end[1]}`);
+      const len = path.getTotalLength(), p = outExpo(prog(t, at - 1 / 60, at + .14));
+      path.style.strokeDasharray = len; path.style.strokeDashoffset = len * (1 - p);
+      g.querySelectorAll('circle').forEach((el) => { el.setAttribute('cx', a[0]); el.setAttribute('cy', a[1]); });
       g.style.opacity = t >= at - 1 / 60 ? 1 : 0;
       g.querySelector('.ring').setAttribute('r', 6 + 6 * spring(t - at, .45, 22));
-      accent($('chip' + i), t, at + B.SIXTEENTH, 8);
+      accent($('chip' + i), t, at, 8);   // pill lands on the same beat its line arrives
     });
     accent($('b3title'), t, MARK.title3, 22);
     flash(t, CUT.keyframes, '#c8fbe6', .55, .16);

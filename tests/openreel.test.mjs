@@ -5,15 +5,16 @@ import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { frameCount, frameTime, timecode, parseTimes, validateBeats, beatAt, progress } from '../src/timeline.mjs';
-import { planAudio, typingTimes, rng, soxSynthArgs, encodeArgs } from '../src/audio.mjs';
+import { planAudio, typingTimes, rng, soxSynthArgs, encodeArgs, limit } from '../src/audio.mjs';
+import { BPM, BEAT, BAR, EIGHTH, SIXTEENTH, CUTS, MARKS, COMMAND, at, frameOf, sampleOf, typingChunks, LAUNCH } from '../src/beats.mjs';
 import {
   buildRequest, buildTregArgs, parseImages, buildFallbackRequest, parseFallbackUrl, isQuotaError, ENDPOINT,
 } from '../src/nanobanana.mjs';
 import { ffmpegArgs } from '../src/renderer.mjs';
-import { parseCli, resolveScene, PRESETS } from '../bin/openreel.mjs';
+import { parseCli, resolveScene, PRESETS, loadTimeline, aspectSize } from '../bin/openreel.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const launch = JSON.parse(await readFile(join(ROOT, 'examples/openreel-launch/timeline.json'), 'utf8'));
+const launch = await loadTimeline(join(ROOT, 'examples/openreel-launch/index.html'));
 
 // ── timeline math ─────────────────────────────────────────
 test('frame math is exact at 60fps', () => {
@@ -42,29 +43,61 @@ test('launch cut sheet is contiguous and covers 24s', () => {
   assert.equal(launch.beats.length, 6);
   assert.ok(validateBeats(launch.beats, launch.duration));
   assert.equal(beatAt(launch.beats, 9.5).id, 'keyframes');
-  assert.equal(beatAt(launch.beats, 17.2).id, 'specs');
+  assert.equal(beatAt(launch.beats, 16).id, 'specs');
+  assert.equal(beatAt(launch.beats, 15.999).id, 'code-cinema');
   assert.equal(progress(5, 0, 10), 0.5);
   assert.throws(() => validateBeats([{ start: 0, end: 1 }, { start: 1.5, end: 2 }], 2));
 });
 
-// ── audio plan ───────────────────────────────────────────
-test('audio plan: impacts land exactly on every beat cut', () => {
-  const plan = planAudio(launch.audio, launch.duration);
-  const impacts = plan.filter((e) => e.kind === 'impact').map((e) => e.t);
-  for (const b of launch.beats.slice(1)) assert.ok(impacts.includes(b.start), `no impact at cut ${b.start}s`);
-  assert.ok(impacts.includes(2.0), 'slam at 2.0s');
-  for (const t of [18.1, 19.0, 19.9]) assert.ok(impacts.includes(t), `spec slam ${t}`);
+// ── 120 BPM grid (src/beats.mjs is the single source of truth) ──
+test('grid: 120 BPM → 0.5 s beat = 30 frames, 16th = 0.125 s', () => {
+  assert.equal(BPM, 120); assert.equal(BEAT, 0.5); assert.equal(BAR, 2); assert.equal(SIXTEENTH, 0.125);
+  assert.equal(frameOf(BEAT), 30);
+  assert.equal(at(2), 2); assert.equal(at(3, 3), 5); assert.equal(at(1, 3, 2), 1.25);
 });
 
-test('audio plan: risers end on impacts, keystrokes match the typed command', () => {
+test('grid: the exact cut sheet the owner asked for', () => {
+  assert.deepEqual(Object.values(CUTS), [2, 4, 5, 6, 8, 12, 16, 17, 18, 19, 20]);
+  assert.deepEqual(Object.values(CUTS).map((t) => frameOf(t)), [120, 240, 300, 360, 480, 720, 960, 1020, 1080, 1140, 1200]);
+  for (const t of Object.values(CUTS)) {
+    assert.equal((t / BEAT) % 1, 0, `${t}s is not on a beat`);
+    assert.equal(Number.isInteger(t * 60), true, `${t}s is not on a frame boundary`);
+    assert.equal(Number.isInteger(sampleOf(t)), true);
+  }
+  assert.deepEqual(MARKS.checks, [1.25, 1.5]);
+  assert.equal(MARKS.strike, 4.5); assert.equal(MARKS.dismiss, 5.5);
+  assert.deepEqual(MARKS.callouts, [9, 9.5, 10]);
+  assert.equal(MARKS.counters, 12.5); assert.equal(MARKS.click, 15);
+  for (const t of Object.values(MARKS).flat()) assert.equal((t / SIXTEENTH) % 1, 0, `${t}s is off the 16th grid`);
+  // sections switch exactly on cuts
+  for (const s of launch.beats.slice(1)) assert.ok(Object.values(CUTS).includes(s.start));
+});
+
+test('grid: typing lands one chunk per 16th and completes the command', () => {
+  const chunks = typingChunks();
+  assert.equal(chunks.length, 9);
+  chunks.forEach((c, k) => assert.equal(c.t, (k + 1) * SIXTEENTH));
+  assert.equal(chunks.at(-1).text, COMMAND);
+  assert.ok(chunks.at(-1).t < MARKS.checks[0]);
+});
+
+// ── audio plan ───────────────────────────────────────────
+test('audio plan: every cut has an impact and the audio is built from the same grid', () => {
+  const plan = planAudio(launch.audio, launch.duration);
+  const impacts = plan.filter((e) => e.kind === 'impact').map((e) => e.t);
+  assert.deepEqual(impacts, Object.values(CUTS));
+  assert.deepEqual(plan.filter((e) => e.kind === 'key').map((e) => e.t), typingChunks().map((c) => c.t));
+  assert.deepEqual(plan.filter((e) => e.kind === 'click').map((e) => e.t), [MARKS.click]);
+  const ticks = plan.filter((e) => e.kind === 'tick');
+  assert.ok(ticks.every((e) => (e.t / EIGHTH) % 1 === 0), 'ticks off the 8th grid');
+});
+
+test('audio plan: risers resolve exactly on impacts', () => {
   const plan = planAudio(launch.audio, launch.duration);
   const impacts = new Set(plan.filter((e) => e.kind === 'impact').map((e) => e.t));
-  for (const r of plan.filter((e) => e.kind === 'riser')) {
-    assert.ok(impacts.has(+(r.t + r.dur).toFixed(4)), `riser at ${r.t} does not resolve on a hit`);
-  }
-  const keys = plan.filter((e) => e.kind === 'key');
-  assert.equal(keys.length, 'npx openreel render --engine nano-banana-3'.length);
-  assert.ok(keys.every((k) => k.t >= 0.3 && k.t < 1.3));
+  const risers = plan.filter((e) => e.kind === 'riser');
+  assert.deepEqual(risers.map((r) => [r.t, r.t + r.dur]), [[1.5, 2], [7, 8], [11, 12], [19.5, 20]]);
+  for (const r of risers) assert.ok(impacts.has(+(r.t + r.dur).toFixed(6)));
   assert.deepEqual(typingTimes(4, 0, 1), [0, 0.25, 0.5, 0.75]);
 });
 
@@ -77,13 +110,14 @@ test('audio plan is deterministic and sorted', () => {
   assert.throws(() => planAudio({ impacts: [30] }, 24));
 });
 
-test('audio tool argv', () => {
-  const s = soxSynthArgs(1.2, ['sine', '55:28']);
-  assert.deepEqual(s.slice(-4), ['synth', '1.2', 'sine', '55:28']);
+test('audio tool argv + limiter', () => {
+  const s = soxSynthArgs(1.2, ['sine', '55:28', '0', '25']);
+  assert.deepEqual(s.slice(-6), ['synth', '1.2', 'sine', '55:28', '0', '25']);
   assert.ok(s.includes('48000'));
-  const e = encodeArgs({ out: 'x.m4a', duration: 24, lufs: -14 });
-  assert.ok(e.join(' ').includes('loudnorm=I=-14'));
-  assert.ok(e.join(' ').includes('afade=t=out:st=22.800'));
+  assert.ok(encodeArgs({ out: 'x.wav', duration: 24 }).includes('pcm_s16le'));
+  assert.ok(encodeArgs({ out: 'x.m4a', duration: 24 }).includes('aac'));
+  assert.equal(limit(0.5), 0.5);
+  assert.ok(limit(5) <= 0.92 && limit(-5) >= -0.92);
   assert.ok(launch.audio.lufs >= -16 && launch.audio.lufs <= -12);
 });
 
@@ -145,6 +179,10 @@ test('CLI arg parsing', () => {
   assert.throws(() => parseCli(['render', 'x', '--fps=-2']), /positive/);
   assert.throws(() => parseCli(['render', 'x', '--bogus']));
   assert.ok(resolveScene('launch').endsWith(PRESETS.launch));
+  assert.deepEqual(aspectSize('9:16'), { width: 1080, height: 1920 });
+  assert.deepEqual(aspectSize('16:9'), { width: 1920, height: 1080 });
+  assert.throws(() => aspectSize('wide'));
+  assert.equal(parseCli(['render', 'launch', '--aspect', '9:16']).opts.aspect, '9:16');
   assert.ok(resolveScene('scenes/demo', '/w').endsWith('/w/scenes/demo/index.html'));
 });
 

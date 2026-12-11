@@ -18,14 +18,16 @@ Launch videos come from two places today: a motion agency that takes three weeks
 ## How it works
 
 ```
- timeline.json ──► audio.mjs ─ sox one-shots ─► sample-accurate mix ─► loudnorm AAC ─┐
+ src/beats.mjs ──► audio.mjs ─ sox one-shots ─► sample-accurate mix ─► constant-gain −14 LUFS ─► WAV ─┐
       │                                                                                ├─► ffmpeg ─► .mp4
       └──────────► scene/index.html ◄─ CDP Runtime.evaluate(__OPENREEL_RENDER__(t)) ─┐ │
                                        CDP Page.captureScreenshot(png) ─► stdin pipe ┘─┘
 ```
 
 - **`src/renderer.mjs`** serves the scene directory on an ephemeral `http` server and launches headless Chrome (`--headless=new --remote-debugging-port=0`) at exactly 1920×1080 with DPR 1. It speaks raw CDP over Node's built-in `WebSocket`. For every frame `i` it calls `__OPENREEL_RENDER__(i / fps, i, fps)`, waits two rAFs, captures a PNG and writes it to `ffmpeg -f image2pipe -vcodec png -i pipe:0`. **No frame ever touches disk.**
-- **`src/audio.mjs`** turns the same `timeline.json` into a cue plan: sub-bass impacts (55→28 Hz pitch drop) on every cut, mechanical keystrokes under the typed command, noise risers that resolve exactly on a hit, a hi-hat tick bed and a low pad. sox synthesizes the one-shots, Node mixes them to the sample, and ffmpeg normalizes to −14 LUFS and encodes 48 kHz stereo AAC.
+- **`src/beats.mjs`** is the single source of truth: a 120 BPM grid (0.5 s beat = 30 frames, 16th = 0.125 s) and the cut sheet. The scene imports this exact file in the browser (served at `/__openreel_src/beats.mjs`), and the audio is built from it, so a cut and its hit can't drift apart.
+- **`src/audio.mjs`** turns that cue sheet into sound: a kick, a 55→28 Hz sub-drop and a click on every cut, keystrokes on 16th notes, risers that stop 6 ms before a hit, an 8th-note hi-hat bed and a low pad. Every oscillator starts at full amplitude, with a 1 ms attack placed at sample `Math.round(t * 48000)`. Loudness is set with a constant gain plus a per-sample limiter (−14 LUFS) instead of dynamic loudnorm, so transients never shift. The mix goes out as PCM WAV, and AAC is encoded only once, when it is muxed into the MP4.
+- **`src/sync.mjs`** checks the finished MP4. It decodes the real audio and frames and measures each hit's onset and peak around every cut, plus the luma jump across each cut frame. `tests/sync.test.mjs` fails if any hit is more than ±15 ms from its cut or any scene switch lands off its frame.
 - **`src/nanobanana.mjs`** generates 2K stills through [`treg`](https://treg.to) with `gemini-nano-banana-3` (`thinkingLevel: minimal`, `imageSize`, `aspectRatio`, optional `background: "transparent"`). If your Google key is quota-limited (HTTP 429), it falls back to treg's paid Nano Banana Pro route automatically.
 - **`src/timeline.mjs`** holds pure frame and timecode math, shared by everything.
 
@@ -52,8 +54,9 @@ openreel asset --prompt "anodized aluminum camera module, product macro" \
 # 2. Check frames at exact timestamps before a full render
 openreel render scenes/mine --preview-frames 1,4,8.5,13 --preview-out /tmp/qa-%d.png
 
-# 3. Render: video plus a soundtrack built from timeline.json
+# 3. Render: video plus a soundtrack built from the same beat grid
 openreel render scenes/mine --out out/launch.mp4 --fps 60 --width 1920 --height 1080 --duration 24
+openreel render scenes/mine --aspect 9:16 --out out/launch-9x16.mp4   # 1080×1920 TikTok/Reels/Shorts master
 
 # Audio only
 openreel audio scenes/mine --out out/score.m4a
@@ -63,6 +66,7 @@ openreel audio scenes/mine --out out/score.m4a
 |---|---|---|
 | `--fps` | timeline or 60 | frames per second |
 | `--width` / `--height` | 1920 / 1080 | viewport, DPR 1 |
+| `--aspect` | none | `9:16` renders 1080×1920; scenes check `innerHeight > innerWidth` |
 | `--duration` | timeline or 24 | seconds |
 | `--crf` / `--preset` | 18 / medium | x264 quality |
 | `--no-audio` | off | skip the soundtrack |
@@ -70,55 +74,32 @@ openreel audio scenes/mine --out out/score.m4a
 
 ## Writing a scene
 
-A scene is a folder with `index.html` and an optional `timeline.json`:
-
-```html
-<script>
-  window.__OPENREEL_READY__ = async () => { /* measure, preload, build */ };
-  window.__OPENREEL_RENDER__ = (t, frame, fps) => {
-    const p = Math.min(1, t / 0.6);
-    title.style.transform = `translateY(${(1 - p) * 40}px)`;
-  };
-</script>
-```
-
-Rules for determinism:
-- Derive **everything** from `t` and `frame`. Don't use CSS animations, `Date.now()` or `Math.random()`; use seeded hashes instead.
-- Fonts under `/__openreel/fonts/` (Inter, JetBrains Mono) are served from the repo, so renders work fully offline.
-- Hard cuts in `timeline.json` `beats` should match `audio.impacts`, and the tests enforce this for the launch example.
-
-`timeline.json`:
+A scene is a folder with `index.html` and an optional `timeline.json` names the shared cut sheet and the encode settings:
 
 ```json
-{
-  "duration": 24, "fps": 60,
-  "beats": [{ "id": "cold-open", "label": "COLD OPEN", "start": 0, "end": 3.5 }, "…"],
-  "audio": {
-    "lufs": -14,
-    "typing":  { "start": 0.3, "end": 1.3, "chars": 42 },
-    "impacts": [{ "t": 2.0, "gain": 1, "tail": 1.5 }, 3.5, 4.6],
-    "risers":  [[1.35, 2.0]],
-    "ticks":   { "start": 3.5, "end": 20.8, "interval": 0.25 },
-    "pad":     [[7.0, 17.2]]
-  }
-}
+{ "cutSheet": "launch", "width": 1920, "height": 1080, "encode": { "crf": 20, "preset": "slow", "maxrate": "3.3M" } }
 ```
+
+You can also inline `duration`, `fps`, `beats` and an `audio` block (`keys`, `checks`, `impacts`, `risers`, `ticks`, `pad`, `blips`, `clicks`) instead of naming a cut sheet.
 
 ## The launch trailer cut sheet
 
-| beat | time | what happens |
+120 BPM. Every cut sits on a downbeat or a half-bar, and each cut's audio hit and video switch share one timestamp.
+
+| section | time (frame) | what happens |
 |---|---|---|
-| 01 cold open | 0.0–3.5 | the command types with key clicks and checks, then a flash slam into **STOP SHIPPING SILENT LAUNCHES.** |
-| 02 staccato | 3.5–7.0 | `$3,000 motion agency?` struck out, `Morphing AI video slop?` glitched off, punch-zoom **CODE THE CUT.**, emerald slit wipe |
-| 03 keyframes | 7.0–11.8 | parallax over the Nano Banana backdrop; the prism levitates in 3D with leader-line callouts |
-| 04 code to cinema | 11.8–17.2 | code pane with a live playhead driving the preview card: spring counters, sparkline, cursor click |
-| 05 spec slams | 17.2–20.8 | four 0.9s full-frame cards locked to bass drops |
-| 06 end card | 20.8–24.0 | OPENREEL wordmark, tally pulse, prism glow |
+| 01 cold open | 0 → 2.0 (f120) | the command types one chunk per 16th; checks on 1.25 and 1.5; riser 1.5 → 2.0; slam into **STOP SHIPPING SILENT LAUNCHES.** |
+| 02 staccato | 4.0 (f240) · 5.0 (f300) · 6.0 (f360) | `$3,000 motion agency?`, struck on 4.5; `Morphing AI video slop?`, dismissed on 5.5; **CODE THE CUT.**; riser 7 → 8 |
+| 03 keyframes | 8.0 (f480) | sub-drop into the Nano Banana backdrop and prism; callouts on 9.0, 9.5 and 10.0 |
+| 04 code to cinema | 12.0 (f720) | counters on 12.5; the cursor clicks *Render launch* on 15.0 |
+| 05 spec slams | 16 · 17 · 18 · 19 (f960–1140) | four cards, one every 2 beats, each on a kick and sub; riser 19.5 → 20 |
+| 06 end card | 20.0 (f1200) → 24.0 | final impact, OPENREEL wordmark, tally pulse on every beat, fade from 23.0 |
 
 ## Tests
 
 ```bash
-node --test
+node --test                       # unit tests + beat-to-cut sync on out/*.mp4
+OPENREEL_REQUIRE_SYNC=1 node --test   # fail (not skip) if the MP4s are missing
 ```
 
 The tests cover timeline math, CLI parsing, the audio cue plan (impacts on cuts, risers resolving on hits), the Nano Banana request builder and response parser, the ffmpeg argv, and a brand-hygiene scan.

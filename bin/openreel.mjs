@@ -14,7 +14,7 @@ export const HELP = `openreel — code-first launch cinema for indie builders
 Usage
   openreel asset  --prompt "..." [--size 2K] [--aspect 16:9] [--transparent] --out assets/hero.png
   openreel render <scene.html|dir|preset> [--out out/video.mp4] [--fps 60] [--width 1920]
-                  [--height 1080] [--duration 24] [--no-audio] [--crf 18] [--preset medium] [--maxrate 3.2M]
+                  [--height 1080] [--duration 24] [--aspect 9:16] [--no-audio] [--crf 18] [--preset medium] [--maxrate 3.2M]
                   [--preview-frames 1,4,8.5 --preview-out /tmp/frame-%d.png]
   openreel audio  <scene dir|timeline.json> --out out/audio.m4a
 
@@ -25,7 +25,7 @@ Presets
 export const PRESETS = { launch: 'examples/openreel-launch/index.html' };
 
 const OPTIONS = {
-  prompt: { type: 'string' }, size: { type: 'string', default: '2K' }, aspect: { type: 'string', default: '16:9' },
+  prompt: { type: 'string' }, size: { type: 'string', default: '2K' }, aspect: { type: 'string' },
   transparent: { type: 'boolean', default: false }, out: { type: 'string' },
   fps: { type: 'string' }, width: { type: 'string' }, height: { type: 'string' }, duration: { type: 'string' },
   crf: { type: 'string' }, preset: { type: 'string' }, maxrate: { type: 'string' }, 'no-audio': { type: 'boolean', default: false },
@@ -61,9 +61,27 @@ export function resolveScene(target, cwd = process.cwd()) {
   return join(p, 'index.html');
 }
 
-async function loadTimeline(sceneFile) {
+/** Parse "9:16" → { width: 1080, height: 1920 } (long edge 1920). */
+export function aspectSize(aspect, longEdge = 1920) {
+  const m = String(aspect).match(/^(\d+(?:\.\d+)?)[:/x](\d+(?:\.\d+)?)$/);
+  if (!m) throw new Error(`bad --aspect ${aspect} (use e.g. 16:9 or 9:16)`);
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  const even = (n) => Math.round(n / 2) * 2;
+  return a >= b ? { width: longEdge, height: even(longEdge * b / a) } : { width: even(longEdge * a / b), height: longEdge };
+}
+
+/** Load a scene's timeline.json, merging a shared cut sheet from src/beats.mjs when it names one. */
+export async function loadTimeline(sceneFile) {
   const f = join(dirname(sceneFile), 'timeline.json');
-  return existsSync(f) ? JSON.parse(await readFile(f, 'utf8')) : null;
+  if (!existsSync(f)) return null;
+  const tl = JSON.parse(await readFile(f, 'utf8'));
+  if (tl.cutSheet) {
+    const { CUT_SHEETS } = await import('../src/beats.mjs');
+    const sheet = CUT_SHEETS[tl.cutSheet];
+    if (!sheet) throw new Error(`unknown cutSheet: ${tl.cutSheet}`);
+    return { ...sheet, ...tl };
+  }
+  return tl;
 }
 
 async function main(argv) {
@@ -72,15 +90,14 @@ async function main(argv) {
 
   if (command === 'asset') {
     const { generateAsset } = await import('../src/nanobanana.mjs');
-    const r = await generateAsset({ prompt: opts.prompt, size: opts.size, aspect: opts.aspect, transparent: opts.transparent, out: opts.out, log: (m) => console.error(`openreel: ${m}`) });
+    const r = await generateAsset({ prompt: opts.prompt, size: opts.size, aspect: opts.aspect ?? '16:9', transparent: opts.transparent, out: opts.out, log: (m) => console.error(`openreel: ${m}`) });
     console.log(`✓ ${r.out} · ${(r.bytes / 1024).toFixed(0)} KB · ${r.provider}`);
     return;
   }
 
   if (command === 'audio') {
     const { renderAudio } = await import('../src/audio.mjs');
-    const tlFile = target.endsWith('.json') ? resolve(target) : join(dirname(resolveScene(target)), 'timeline.json');
-    const timeline = JSON.parse(await readFile(tlFile, 'utf8'));
+    const timeline = await loadTimeline(target.endsWith('.json') ? join(dirname(resolve(target)), 'index.html') : resolveScene(target));
     const r = await renderAudio({ timeline, out: opts.out ?? 'out/audio.m4a' });
     console.log(`✓ ${r.out} · ${r.events} cues`);
     return;
@@ -91,7 +108,9 @@ async function main(argv) {
     const scene = resolveScene(target);
     if (!existsSync(scene)) throw new Error(`scene not found: ${scene}`);
     const tl = await loadTimeline(scene);
-    const fps = opts.fps ?? tl?.fps ?? 60, width = opts.width ?? tl?.width ?? 1920, height = opts.height ?? tl?.height ?? 1080;
+    const sized = opts.aspect ? aspectSize(opts.aspect) : {};
+    const fps = opts.fps ?? tl?.fps ?? 60;
+    const width = opts.width ?? sized.width ?? tl?.width ?? 1920, height = opts.height ?? sized.height ?? tl?.height ?? 1080;
     const duration = opts.duration ?? tl?.duration ?? 24;
     if (opts['preview-frames']) {
       const { parseTimes } = await import('../src/timeline.mjs');
@@ -103,7 +122,7 @@ async function main(argv) {
     let audio;
     if (!opts['no-audio'] && tl?.audio) {
       const { renderAudio } = await import('../src/audio.mjs');
-      audio = join(tmpdir(), `openreel-audio-${process.pid}.m4a`);
+      audio = join(tmpdir(), `openreel-audio-${process.pid}.wav`); // PCM intermediate: AAC is encoded once, at mux
       await renderAudio({ timeline: { ...tl, duration }, out: audio });
       console.error(`openreel: soundtrack ready (${tl.audio.impacts?.length ?? 0} impacts)`);
     }

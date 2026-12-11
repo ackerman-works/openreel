@@ -110,7 +110,8 @@ export async function launchChrome({ width, height }) {
 export async function openScene({ scene, width, height, fps, repoRoot }) {
   const sceneFile = resolve(scene);
   const root = dirname(sceneFile);
-  const mounts = repoRoot ? { '/__openreel/': join(repoRoot, 'assets') } : {};
+  // /__openreel/ → shared fonts; /__openreel_src/ → shared browser-safe modules (src/beats.mjs)
+  const mounts = repoRoot ? { '/__openreel/': join(repoRoot, 'assets'), '/__openreel_src/': join(repoRoot, 'src') } : {};
   const { server, port } = await serveDir(root, mounts);
   const { cdp, kill } = await launchChrome({ width, height });
   await cdp.send('Page.enable');
@@ -137,7 +138,7 @@ export async function openScene({ scene, width, height, fps, repoRoot }) {
     format: 'png', captureBeyondViewport: false, optimizeForSpeed: true,
   })).data, 'base64');
   const close = async () => { await kill(); server.close(); };
-  return { seek, shot, close };
+  return { seek, shot, close, eval: (expr) => evaluate(cdp, expr) };
 }
 
 async function evaluate(cdp, expression) {

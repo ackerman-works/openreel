@@ -5,7 +5,7 @@ description: Make a cinematic, deterministic 60fps product launch video for an a
 
 # OpenReel: launch videos as code
 
-You produce a launch trailer as a **folder of code**: `index.html` (scene) + `timeline.json` (cut sheet and audio cues) + `assets/`. Then you render it with the OpenReel CLI. It works with Claude Code, Codex, Antigravity or any agent with a shell.
+You produce a launch trailer as a **folder of code**: `index.html` (scene) + `timeline.json` + a cut sheet on the 120 BPM grid in `src/beats.mjs` + `assets/`. Then you render it with the OpenReel CLI. It works with Claude Code, Codex, Antigravity or any agent with a shell.
 
 ## Requirements
 
@@ -14,9 +14,9 @@ Node ≥ 22, Google Chrome, `ffmpeg`, `sox`, and `treg` for image generation. Th
 ## Workflow
 
 1. **Pin the story in six beats** (≈24s). Use this shape:
-   cold open hook (0–3.5) → contrast/staccato problem cuts (3.5–7) → hero asset reveal (7–11.8) → the product actually working (11.8–17.2) → 3–4 rapid spec slams at 0.9s each (17.2–20.8) → end card (20.8–24).
+   cold open hook (0–4) → staccato problem cuts on 4, 5 and 6 → hero asset reveal (8–12) → the product actually working (12–16) → four spec slams, one every 2 beats (16, 17, 18, 19) → end card (20–24). At 120 BPM every cut is on a downbeat or a half-bar.
    Write real copy about the user's product. Use specific numbers and verbs, never filler.
-2. **Copy the template:** `cp -r examples/openreel-launch scenes/<app>` and edit `timeline.json` first. Every beat boundary needs a matching `audio.impacts` entry, and each riser `[a, b]` must end exactly on an impact.
+2. **Copy the template:** `cp -r examples/openreel-launch scenes/<app>`, then add a cut sheet to `src/beats.mjs` built only from `at(bar, beat, sixteenth)`. Don't write free-floating decimals. The scene imports that file, and the audio is built from it.
 3. **Generate at most 2–3 assets** (each costs about $0.03–0.09):
    ```bash
    openreel asset --prompt "<backdrop, no text>" --size 2K --aspect 16:9 --out scenes/<app>/assets/backdrop.png
@@ -30,7 +30,7 @@ Node ≥ 22, Google Chrome, `ffmpeg`, `sox`, and `treg` for image generation. Th
    openreel render scenes/<app> --preview-frames 2.4,6.2,9.5,14.5,18.4,22.5 --preview-out /tmp/qa-%d.png
    ```
    Open every PNG. Fix clipped or overlapping type, low contrast, muddy assets and elements leaking between beats, then preview again.
-6. **Render:** `openreel render scenes/<app> --out out/<app>-launch.mp4`. 24s at 60fps is 1440 frames and takes a few minutes. Check the result with `ffprobe`. Aim for 4–12 MB so it shares easily on X. Raise `--crf` (20–23) if the file is bigger than that.
+6. **Render both masters:** `openreel render scenes/<app> --out out/<app>-launch.mp4`, then `openreel render scenes/<app> --aspect 9:16 --out out/<app>-9x16.mp4` for a TikTok/Reels/Shorts cut (branch the layout on `innerHeight > innerWidth`). 24s at 60fps is 1440 frames and takes a few minutes. Check the result with `ffprobe`, then run `node --test`: `tests/sync.test.mjs` fails if any cut's audio hit is more than ±15 ms from its video cut, or if a scene appears after its cut frame. Aim for 4–12 MB so it shares easily on X. Raise `--crf` (20–23) if the file is bigger than that.
 
 ## Design rules that make it look like a keynote
 

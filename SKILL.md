@@ -1,11 +1,31 @@
 ---
 name: openreel
-description: Make a cinematic, deterministic 60fps product launch video for an app with OpenReel. It generates Nano Banana 3 keyframes, writes an HTML/CSS scene driven by a virtual clock, scores it with beat-synced procedural audio and renders an MP4 through headless Chrome and ffmpeg. Use when asked for a launch video, product trailer, teaser, demo reel or "an OpenCode/Linear-style launch video" for an app.
+description: Make a cinematic, deterministic 60fps product launch video for an app with OpenReel (works with Antigravity, Claude Code, Codex, and Cursor). It generates Nano Banana 3 keyframes, writes an HTML/CSS scene driven by a virtual clock, scores it with beat-synced procedural audio and renders an MP4 through headless Chrome and ffmpeg. Use when asked for a launch video, product trailer, teaser, demo reel or "an OpenCode/Linear-style launch video" for an app.
 ---
 
 # OpenReel: launch videos as code
 
-You produce a launch trailer as a **folder of code**: `index.html` (scene) + `timeline.json` + a cut sheet on the 120 BPM grid in `src/beats.mjs` + `assets/`. Then you render it with the OpenReel CLI. It works with Claude Code, Codex, Antigravity or any agent with a shell.
+You produce a launch trailer as a **folder of code**: `index.html` (scene) + `timeline.json` + a cut sheet on the 120 BPM grid in `src/beats.mjs` + `assets/`. Then you render it with the OpenReel CLI. Built for **Antigravity**, **Claude Code**, **Codex**, **Cursor**, or any agent with a shell.
+
+## Quick Start
+
+Install this skill into your coding agent:
+
+```bash
+# Antigravity (global or repo-local)
+mkdir -p ~/.gemini/skills/openreel && cp SKILL.md ~/.gemini/skills/openreel/SKILL.md
+# or repo-local:
+mkdir -p .agents/skills/openreel && cp SKILL.md .agents/skills/openreel/SKILL.md
+
+# Claude Code
+mkdir -p .claude/skills/openreel && cp SKILL.md .claude/skills/openreel/SKILL.md
+
+# Codex
+mkdir -p .codex/skills/openreel && cp SKILL.md .codex/skills/openreel/SKILL.md
+
+# Cursor
+mkdir -p .cursor/rules && cp SKILL.md .cursor/rules/openreel.mdc
+```
 
 ## Requirements
 

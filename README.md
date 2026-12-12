@@ -1,6 +1,6 @@
 # OpenReel
 
-**Code-first launch cinema for indie builders.**
+**Code-first launch cinema for indie builders — built for Antigravity, Claude Code, Codex, and Cursor.**
 Real Nano Banana 3 keyframes, a deterministic 60fps Chrome renderer and a beat-synced procedural soundtrack. Pure Node 22, zero dependencies, about 6 MB on disk.
 
 ```bash
@@ -10,6 +10,35 @@ npx openreel render launch --out out/openreel-launch.mp4
 The trailer in `examples/openreel-launch/` was made with OpenReel itself: 24 seconds, 1920×1080, 60fps, AAC audio.
 
 ---
+
+## Quick Start
+
+Works out of the box with **Antigravity**, **Claude Code**, **Codex**, and **Cursor** (or any agent with a shell).
+
+```bash
+git clone https://github.com/ackerman-works/openreel.git && cd openreel
+node bin/openreel.mjs --help        # or: npm link && openreel --help
+```
+
+Install the skill for your coding agent:
+
+```bash
+# Antigravity (global or repo-local)
+mkdir -p ~/.gemini/skills/openreel && cp SKILL.md ~/.gemini/skills/openreel/SKILL.md
+# or repo-local:
+mkdir -p .agents/skills/openreel && cp SKILL.md .agents/skills/openreel/SKILL.md
+
+# Claude Code
+mkdir -p .claude/skills/openreel && cp SKILL.md .claude/skills/openreel/SKILL.md
+
+# Codex
+mkdir -p .codex/skills/openreel && cp SKILL.md .codex/skills/openreel/SKILL.md
+
+# Cursor
+mkdir -p .cursor/rules && cp SKILL.md .cursor/rules/openreel.mdc
+```
+
+Then ask Antigravity, Claude Code, Codex, or Cursor: *"Use the openreel skill to make a 24s launch video for this app."*
 
 ## Why
 
@@ -36,7 +65,7 @@ Launch videos come from two places today: a motion agency that takes three weeks
 Requirements: Node ≥ 22, Google Chrome, `ffmpeg` and `sox` (`brew install ffmpeg sox`). For asset generation you also need `treg`.
 
 ```bash
-git clone <your-fork-url> openreel && cd openreel
+git clone https://github.com/ackerman-works/openreel.git openreel && cd openreel
 node bin/openreel.mjs --help        # or: npm link && openreel --help
 ```
 

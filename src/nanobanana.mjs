@@ -29,7 +29,7 @@ export function buildRequest({ prompt, size = '2K', aspect = '16:9', transparent
   };
 }
 
-/** argv for `treg` (no shell — the JSON body is passed as a single argument). */
+/** argv for `treg` (no shell; the JSON body is passed as a single argument). */
 export function buildTregArgs(body) {
   return [
     '--json', 'call', ENDPOINT,

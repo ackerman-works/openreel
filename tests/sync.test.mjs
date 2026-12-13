@@ -43,9 +43,9 @@ for (const name of ['openreel-launch.mp4', 'openreel-launch-9x16.mp4']) {
     for (const [k, d] of diffs.entries()) {
       const id = cuts[k][0];
       t.diagnostic(`${id.padEnd(9)} f${d.frame}: Δ(f-2→f-1) ${d.before.toFixed(1)}  Δ(f-1→f) ${d.at.toFixed(1)}  Δ(f→f+1) ${d.after.toFixed(1)}`);
-      if (d.at < 12) problems.push(`${id}: frame ${d.frame} barely changes (Δ ${d.at.toFixed(1)}) — cut is late or soft`);
+      if (d.at < 12) problems.push(`${id}: frame ${d.frame} barely changes (Δ ${d.at.toFixed(1)}): cut is late or soft`);
       if (d.at <= 2 * d.before) problems.push(`${id}: change starts before frame ${d.frame}`);
-      if (d.at <= d.after) problems.push(`${id}: biggest change comes after frame ${d.frame} — visual lags the hit`);
+      if (d.at <= d.after) problems.push(`${id}: biggest change comes after frame ${d.frame}: visual lags the hit`);
     }
     assert.deepEqual(problems, []);
   });

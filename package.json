@@ -1,25 +1,67 @@
 {
   "name": "openreel",
-  "version": "0.1.0",
-  "description": "Code-first launch cinema for indie builders. Nano Banana 3 keyframes, deterministic 60fps Chrome CDP rendering, beat-synced procedural audio. Zero dependencies.",
+  "version": "2.0.0",
+  "description": "URL to 60fps launch trailer in one command. Warm headless browser daemon, Fireworks AI or zero-API local director, deterministic Chrome CDP rendering, beat-synced procedural audio. Zero dependencies.",
   "type": "module",
-  "bin": { "openreel": "./bin/openreel.mjs" },
+  "bin": {
+    "openreel": "./bin/openreel.mjs"
+  },
   "exports": {
     "./renderer": "./src/renderer.mjs",
     "./audio": "./src/audio.mjs",
     "./nanobanana": "./src/nanobanana.mjs",
-    "./timeline": "./src/timeline.mjs"
+    "./timeline": "./src/timeline.mjs",
+    "./daemon": "./src/daemon.mjs",
+    "./director": "./src/director.mjs",
+    "./from-url": "./src/from-url.mjs",
+    "./browser": "./src/browser.mjs"
   },
   "scripts": {
     "test": "node --test",
     "launch": "node bin/openreel.mjs render launch --out out/openreel-launch.mp4",
-    "qa": "node bin/openreel.mjs render launch --preview-frames 2.4,6.2,9.5,14.5,18.4,22.5 --preview-out /tmp/openreel-qa-%d.png"
+    "qa": "node bin/openreel.mjs render launch --preview-frames 2.4,6.2,9.5,14.5,18.4,22.5 --preview-out /tmp/openreel-qa-%d.png",
+    "proof": "node bin/openreel.mjs from-url https://cleanship.ackerman.works --format 16x9 --out /tmp/openreel-v2-proof"
   },
-  "engines": { "node": ">=22" },
-  "files": ["bin", "src", "assets", "examples", "SKILL.md", "README.md", "LICENSE"],
-  "keywords": ["video", "launch", "trailer", "cdp", "chrome", "ffmpeg", "nano-banana", "motion-design"],
-  "author": "Levi A <theleviackerman43@gmail.com> (https://ackerman.works)",
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "bin",
+    "src",
+    "templates",
+    "assets",
+    "examples",
+    "SKILL.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "antigravity",
+    "cdp",
+    "chrome",
+    "claude-code",
+    "codex",
+    "cursor",
+    "daemon",
+    "ffmpeg",
+    "fireworks-ai",
+    "from-url",
+    "headless",
+    "launch",
+    "motion-design",
+    "nano-banana",
+    "trailer",
+    "video"
+  ],
+  "author": "Levi A <levi@ackerman.works> (https://ackerman.works)",
   "homepage": "https://ackerman.works",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ackerman-works/openreel.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ackerman-works/openreel/issues"
+  },
   "license": "MIT",
   "dependencies": {}
 }

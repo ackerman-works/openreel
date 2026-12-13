@@ -7,8 +7,10 @@ import { join, extname, resolve, dirname, basename, normalize, sep } from 'node:
 import { tmpdir } from 'node:os';
 import { frameCount, frameTime } from './timeline.mjs';
 
-export const CHROME =
-  process.env.OPENREEL_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+import { findBrowser } from './browser.mjs';
+
+/** Local Chrome-family binary (never downloaded). Override with OPENREEL_CHROME. */
+export const CHROME = findBrowser();
 export const FFMPEG = process.env.OPENREEL_FFMPEG ?? '/opt/homebrew/bin/ffmpeg';
 
 const MIME = {
@@ -41,7 +43,7 @@ export function serveDir(root, extraMounts = {}) {
 }
 
 /** Minimal CDP client over a page-target WebSocket. */
-class CDP {
+export class CDP {
   constructor(ws) {
     this.ws = ws; this.id = 0; this.pending = new Map(); this.listeners = new Map();
     ws.addEventListener('message', (ev) => {
@@ -87,6 +89,7 @@ export async function launchChrome({ width, height }) {
     '--disable-backgrounding-occluded-windows', '--disable-extensions', '--font-render-hinting=none', '--disk-cache-size=1', '--media-cache-size=1',
     'about:blank',
   ];
+  if (!CHROME) throw new Error('no local Chrome, Ardia, Brave or Chromium found; set OPENREEL_CHROME');
   const proc = spawn(CHROME, args, { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise((ok, fail) => {
     let buf = '';
@@ -113,7 +116,16 @@ export async function openScene({ scene, width, height, fps, repoRoot }) {
   // /__openreel/ → shared fonts; /__openreel_src/ → shared browser-safe modules (src/beats.mjs)
   const mounts = repoRoot ? { '/__openreel/': join(repoRoot, 'assets'), '/__openreel_src/': join(repoRoot, 'src') } : {};
   const { server, port } = await serveDir(root, mounts);
-  const { cdp, kill } = await launchChrome({ width, height });
+  const { cdp, kill } = await launchChrome({ width, height }).catch((e) => { server.close(); throw e; });
+  try {
+    return await prepareScene({ cdp, kill, server, port, sceneFile, width, height, fps });
+  } catch (e) {
+    await kill(); server.close(); // never leave a headless Chrome behind when a scene fails to load
+    throw e;
+  }
+}
+
+async function prepareScene({ cdp, kill, server, port, sceneFile, width, height, fps }) {
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
   await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
